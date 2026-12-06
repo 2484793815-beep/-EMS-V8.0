@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8fbfa">
+  <title>监护首页 · EMS 家属端</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="index.html" aria-label="EMS 家属端首页">
+        <img src="../assets/ems-logo.png" alt="EMS 居家守护标识">
+        <span><span class="brand-title">安心守护</span><span class="brand-caption">EMS 家属端 · 演示原型</span></span>
+      </a>
+      <span class="demo-pill">静态演示 · 示例状态</span>
+    </header>
+    <main>
+      <section class="page-heading">
+        <p class="eyebrow">周二 · 5 月 21 日　08:42 更新</p>
+        <h1>早上好，林女士</h1>
+        <p>这里是家中监护情况的示例概览</p>
+      </section>
+      <div class="home-grid">
+        <section class="card state-card" aria-label="长者状态示例">
+          <div class="state-top"><div><p class="eyebrow">长者当前状态 · 示例</p><h2>一切平稳</h2><p class="state-sub">暂未发现需要关注的异常</p></div><div class="status-mark" aria-hidden="true">✓</div></div>
+          <div class="state-meta"><span>最近活动　08:36</span><span>今日事件　1 条</span></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><div><h2>守护设备</h2><p>家中边缘端运行概况</p></div><span class="badge">● 在线示例</span></div>
+          <div class="device-strip"><span class="device-icon" aria-hidden="true">⌂</span><div class="device-info"><strong>客厅监护终端</strong><small>设备 EMS-01 · 示例连接</small></div><span class="live-dot" aria-label="在线示例"></span></div>
+        </section>
+        <section class="card visual-card">
+          <div class="card-head"><div><h2>居家环境示意</h2><p>本地占位插画，不是实时画面</p></div><span class="badge">示意图</span></div>
+          <div class="visual-placeholder" role="img" aria-label="抽象的室内环境示意占位图，非实时摄像头画面">
+            <div class="visual-center" aria-hidden="true"><span style="font-size:30px">⌂</span></div>
+            <div class="visual-caption"><strong>客厅 · 场景占位</strong><span>非实时视频</span></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-head"><div><h2>最近动态</h2><p>5 月 21 日 · 示例记录</p></div><a class="section-link" href="events.html">全部记录　›</a></div>
+          <div class="row"><span class="icon-box" aria-hidden="true">✓</span><div class="row-copy"><strong>日常活动已记录</strong><span>客厅 · 状态平稳</span></div><span class="row-trail">08:36</span></div>
+          <div class="row"><span class="icon-box" aria-hidden="true">⌂</span><div class="row-copy"><strong>监护设备正常</strong><span>终端已完成定时自检</span></div><span class="row-trail">08:00</span></div>
+        </section>
+      </div>
+      <p class="disclaimer">页面为静态交互原型 · 所有姓名、时间与状态均为虚构示例</p>
+    </main>
+    <nav class="tabbar" aria-label="主要页面">
+      <a class="tab" href="index.html" aria-current="page"><span class="tab-icon" aria-hidden="true">⌂</span><span>首页</span></a>
+      <a class="tab" href="events.html"><span class="tab-icon" aria-hidden="true">▤</span><span>事件</span></a>
+      <a class="tab" href="devices.html"><span class="tab-icon" aria-hidden="true">▣</span><span>设备</span></a>
+      <a class="tab" href="care.html"><span class="tab-icon" aria-hidden="true">♡</span><span>照护</span></a>
+    </nav>
+  </div>
+</body>
+</html>
