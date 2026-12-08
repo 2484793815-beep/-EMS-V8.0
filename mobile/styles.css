@@ -114,6 +114,24 @@ summary::-webkit-details-marker { display: none; }
 .detail-body dt { color: #47645b; }
 .detail-body dd { margin: 0; }
 .detail-body p { margin-top: 8px; }
+.net-status-card { --net-ink: #45615d; --net-bg: #e8efed; }
+.net-status-card[data-state="online"] { --net-ink: var(--teal-deep); --net-bg: var(--mint); }
+.net-status-card[data-state="degraded"] { --net-ink: #805a1f; --net-bg: #fff3dd; }
+.net-status-card:is([data-state="error"], [data-state="timeout"], [data-state="offline"]) { --net-ink: #954733; --net-bg: #fff0ea; }
+.net-status-badge, .net-status-icon { color: var(--net-ink); background: var(--net-bg); }
+.net-status-line { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; font-weight: 650; }
+.net-status-icon { display: inline-grid; flex: none; width: 1.6em; height: 1.6em; place-items: center; border-radius: 50%; }
+.net-status-fields dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.net-status-retry { margin-top: 14px; min-height: 44px; border: 1px solid var(--teal-deep); border-radius: 12px; padding: 7px 14px; color: var(--teal-deep); background: var(--paper); cursor: pointer; }
+.net-status-history { border-top: 1px solid var(--line); padding-top: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .net-status-card[data-state="checking"] .net-status-icon { animation: net-status-pulse 1s ease-in-out infinite alternate; }
+}
+@keyframes net-status-pulse { to { opacity: .55; } }
+@media (max-width: 360px) {
+  .net-status-card .net-status-fields { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .net-status-fields dd:not(:last-child) { padding-bottom: 6px; }
+}
 .empty-state { border: 1px dashed #b1cdc1; border-radius: 14px; padding: 18px; background: white; }
 @media (forced-colors: active) { .mini-check { appearance: auto; } .mini-check:checked::after { display: none; } }
 .disclaimer { padding: 8px 4px 14px; color: #82938f; text-align: center; font-size: 10px; }

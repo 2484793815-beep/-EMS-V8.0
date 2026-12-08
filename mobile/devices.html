@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f8fbfa"><title>设备与设置 · EMS 家属端</title><link rel="stylesheet" href="styles.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f8fbfa"><title>设备与设置 · EMS 家属端</title><link rel="stylesheet" href="styles.css"><script defer src="network.js"></script></head>
 <body><div class="app">
   <header class="topbar"><a class="brand" href="index.html"><img src="../assets/ems-logo.png" alt="EMS 居家守护标识"><span><span class="brand-title">安心守护</span><span class="brand-caption">EMS 家属端 · 演示原型</span></span></a><span class="demo-pill">静态演示 · 示例状态</span></header>
   <main><section class="page-heading"><p class="eyebrow">HOME DEVICE</p><h1>设备与设置</h1><p>查看家庭监护终端的示例信息</p></section>
@@ -62,19 +62,23 @@
           <p>以上仅为流程举例，不代表 20:46 的事件留下了录音。</p>
         </div>
       </details>
-      <details class="device-detail">
+      <details class="device-detail net-status-card">
         <summary>
           <span class="icon-box" aria-hidden="true">⇄</span>
-          <span class="row-copy"><strong>网络连接</strong><span>08:00 自检时连接正常</span></span>
-          <span class="disclosure-tail"><span class="badge">正常示例</span></span>
+          <span class="row-copy"><strong>网络连接</strong><span>本机浏览器至预览服务</span></span>
+          <span class="disclosure-tail"><span class="badge net-status-badge" data-net="badge">未检测</span></span>
         </summary>
         <div class="detail-body">
-          <dl>
-            <dt>检查时间</dt><dd>5 月 21 日 08:00（示例自检快照）</dd>
-            <dt>设备</dt><dd>EMS-01 客厅监护终端</dd>
-            <dt>连接状态</dt><dd>当时连接正常（示例）</dd>
+          <div class="net-status-line"><span class="net-status-icon" data-net="icon" aria-hidden="true">—</span><span role="status" aria-live="polite" aria-atomic="true" data-net="status">未检测。请启用 JavaScript 并通过 HTTP 打开设备页。</span></div>
+          <dl class="net-status-fields">
+            <dt>检测时间</dt><dd data-net="time">—</dd>
+            <dt>往返耗时</dt><dd data-net="latency">—</dd>
+            <dt>HTTP 状态</dt><dd data-net="http">—</dd>
+            <dt>探测目标</dt><dd data-net="target">—</dd>
           </dl>
-          <p>这份固定的示例快照不代表设备此刻在线。若终端失联，本页无法判断现场状况，也不提供重连操作。</p>
+          <button type="button" class="btn net-status-retry" data-net="retry" hidden>重新检测</button>
+          <p>重新检测只检查预览服务的连接，不控制监护终端。</p>
+          <p class="net-status-history"><small>历史参考 · 5 月 21 日 08:00，EMS-01 客厅终端自检时连接正常。这是固定示例快照，无法说明设备此刻是否在线。</small></p>
         </div>
       </details>
     </section>
