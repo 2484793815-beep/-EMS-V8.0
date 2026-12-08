@@ -114,6 +114,26 @@ summary::-webkit-details-marker { display: none; }
 .detail-body dt { color: #47645b; }
 .detail-body dd { margin: 0; }
 .detail-body p { margin-top: 8px; }
+.photo-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 18px; background: var(--canvas); font-size: 14px; }
+.photo-actions, .photo-dialog-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.photo-actions button, .photo-grid button, .photo-dialog button, .selfcheck-run { min-height: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; background: var(--paper); color: var(--teal-deep); cursor: pointer; }
+.photo-actions { margin-block: 8px; }
+.photo-actions button:first-child, .selfcheck-run { border-color: var(--teal-deep); }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,100px),1fr)); gap: 10px; }
+.photo-grid > div { min-width: 0; }
+.photo-grid .photo-view { width: 100%; display: grid; justify-items: start; gap: 4px; margin-bottom: 4px; padding: 4px; }
+.photo-view img { width: 100%; aspect-ratio: 4 / 3; max-height: 160px; border-radius: 8px; object-fit: cover; }
+.photo-dialog { max-width: min(90vw,720px); max-height: 90vh; border: 0; border-radius: 16px; padding: 12px; color: var(--ink); }
+.photo-dialog-head { justify-content: space-between; margin-bottom: 8px; overflow-wrap: anywhere; }
+.photo-dialog img { display: block; max-width: 100%; max-height: 68vh; margin: auto; object-fit: contain; }
+.photo-dialog::backdrop { background: rgba(15,36,31,.65); }
+.photo-feedback { margin: 4px 0 0; color: var(--teal-deep); font-size: 13px; }
+.selfcheck-list { list-style: none; margin: 12px 0; padding: 0; }
+.selfcheck-list li { padding-block: 8px; border-top: 1px solid var(--line); }
+.selfcheck-list strong, .selfcheck-list span { display: block; overflow-wrap: anywhere; }
+.selfcheck-list [data-state="pass"] strong { color: var(--teal-deep); }
+.selfcheck-list [data-state="fail"] strong { color: #954733; }
+.selfcheck-list [data-state="unavailable"] strong { color: #775922; }
 .net-status-card { --net-ink: #45615d; --net-bg: #e8efed; }
 .net-status-card[data-state="online"] { --net-ink: var(--teal-deep); --net-bg: var(--mint); }
 .net-status-card[data-state="degraded"] { --net-ink: #805a1f; --net-bg: #fff3dd; }

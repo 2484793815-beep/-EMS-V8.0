@@ -1,23 +1,40 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f8fbfa"><title>设备与设置 · EMS 家属端</title><link rel="stylesheet" href="styles.css"><script defer src="network.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f8fbfa"><title>设备与设置 · EMS 家属端</title><link rel="icon" href="../assets/ems-logo.png"><link rel="stylesheet" href="styles.css"><script defer src="network.js"></script><script defer src="selfcheck.js"></script><script defer src="photos.js"></script></head>
 <body><div class="app">
   <header class="topbar"><a class="brand" href="index.html"><img src="../assets/ems-logo.png" alt="EMS 居家守护标识"><span><span class="brand-title">安心守护</span><span class="brand-caption">EMS 家属端 · 演示原型</span></span></a><span class="demo-pill">静态演示 · 示例状态</span></header>
   <main><section class="page-heading"><p class="eyebrow">HOME DEVICE</p><h1>设备与设置</h1><p>查看家庭监护终端的示例信息</p></section>
-    <section class="card"><div class="card-head"><div><h2>居家环境示意</h2><p>用抽象占位视觉说明设备关联空间</p></div><span class="badge">非实时</span></div><div class="visual-placeholder" role="img" aria-label="抽象室内环境占位图，不是真实画面"><div class="visual-center" aria-hidden="true"><span style="font-size:30px">⌂</span></div><div class="visual-caption"><strong>客厅 · EMS-01</strong><span>场景占位图</span></div></div></section>
+    <section class="card" id="photos">
+      <div class="card-head"><div><h2>环境照片</h2><p>仅本机预览，不上传、不联网</p></div><span class="badge">非实时 · 非监控画面</span></div>
+      <p class="photo-empty">把家里的照片放进来，方便家人对照空间。照片只保存在这台设备上。</p>
+      <div class="photo-grid"></div>
+      <input type="file" accept="image/*" multiple hidden>
+      <div class="photo-actions"><button type="button" data-photo="pick" disabled>选择照片</button><button type="button" data-photo="clear" hidden>清空照片</button></div>
+      <small data-photo="storage">最多 8 张，每张不超过 5 MB。</small>
+      <p class="photo-feedback" role="status" aria-live="polite"></p>
+      <noscript>启用 JavaScript 后可以选择和查看本机照片。</noscript>
+      <dialog class="photo-dialog" aria-labelledby="photo-name"><div class="photo-dialog-head"><strong id="photo-name"></strong><button type="button" autofocus>关闭</button></div><img alt=""></dialog>
+    </section>
     <section class="card">
       <h2>终端档案</h2>
       <details class="device-detail">
         <summary><span class="icon-box" aria-hidden="true">▣</span><span class="row-copy"><strong>已关联设备</strong><span>客厅监护终端 · EMS-01</span></span><span class="disclosure-tail"><span class="badge">1 台示例</span></span></summary>
         <div class="detail-body"><dl>
-          <dt>设备编号</dt><dd>EMS-01（示例）</dd>
-          <dt>设备类型</dt><dd>本地边缘端（示例）</dd>
-          <dt>视频源</dt><dd>客厅摄像头 · 已连接（示例）</dd>
+          <dt>设备编号</dt><dd data-device="id">EMS-01</dd>
+          <dt>设备类型</dt><dd data-device="type">本地边缘端</dd>
+          <dt>安装位置</dt><dd data-device="location">客厅</dd>
+          <dt>视频源</dt><dd data-device="source">客厅摄像头</dd>
+          <dt>在线状态</dt><dd id="device-status">未知 · 尚未检测本机服务</dd>
         </dl></div>
       </details>
       <details class="device-detail">
-        <summary><span class="icon-box" aria-hidden="true">◷</span><span class="row-copy"><strong>最近自检</strong><span>今天 08:00 · 5 项示例结果</span></span><span class="disclosure-tail"><span class="badge">示例通过</span></span></summary>
-        <div class="detail-body"><dl>
+        <summary><span class="icon-box" aria-hidden="true">◷</span><span class="row-copy"><strong>最近自检</strong><span id="selfcheck-time">尚未运行本机自检</span></span><span class="disclosure-tail"><span class="badge" id="selfcheck-badge">待检测</span></span></summary>
+        <div class="detail-body" id="selfcheck">
+          <button type="button" class="selfcheck-run" disabled>立即自检</button>
+          <p role="status" aria-live="polite" id="selfcheck-report">启用 JavaScript 后可检测本机服务与浏览器。</p>
+          <ul class="selfcheck-list"></ul>
+          <h3>历史示例 · 5 月 21 日 08:00</h3>
+          <dl>
           <dt>摄像头</dt><dd>画面输入正常（示例）</dd>
           <dt>麦克风</dt><dd>声音输入正常（示例）</dd>
           <dt>扬声器</dt><dd>声音输出正常（示例）</dd>
@@ -82,7 +99,7 @@
         </div>
       </details>
     </section>
-    <div class="notice">此原型不会访问摄像头、读取设备信息或修改监护参数。</div>
+    <div class="notice">自检只统计浏览器可见的输入设备，不开启摄像头或麦克风，也不修改监护参数。</div>
   </main>
   <nav class="tabbar" aria-label="主要页面"><a class="tab" href="index.html"><span class="tab-icon" aria-hidden="true">⌂</span><span>首页</span></a><a class="tab" href="events.html"><span class="tab-icon" aria-hidden="true">▤</span><span>事件</span></a><a class="tab" href="devices.html" aria-current="page"><span class="tab-icon" aria-hidden="true">▣</span><span>设备</span></a><a class="tab" href="care.html"><span class="tab-icon" aria-hidden="true">♡</span><span>照护</span></a></nav>
 </div></body></html>
