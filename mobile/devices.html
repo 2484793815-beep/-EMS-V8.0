@@ -26,7 +26,58 @@
         </dl></div>
       </details>
     </section>
-    <section class="card"><div class="card-head"><div><h2>监护摘要</h2><p>只读展示，不提供控制</p></div></div><div class="row"><div class="row-copy"><strong>跌倒风险识别</strong><span>本地边缘端分析 · 示例启用</span></div><span class="badge">示例启用</span></div><div class="row"><div class="row-copy"><strong>语音确认流程</strong><span>触发风险提示后的确认步骤</span></div><span class="row-trail">产品说明</span></div><div class="row"><div class="row-copy"><strong>网络连接</strong><span>本地设备状态占位</span></div><span class="badge">正常示例</span></div></section>
+    <section class="card">
+      <div class="card-head"><div><h2>监护摘要</h2><p>只读展示，不提供控制</p></div></div>
+      <details class="device-detail">
+        <summary>
+          <span class="icon-box" aria-hidden="true">△</span>
+          <span class="row-copy"><strong>跌倒风险识别</strong><span>20:46 客厅提示 · 家属已确认</span></span>
+          <span class="disclosure-tail"><span class="badge">示例启用</span></span>
+        </summary>
+        <div class="detail-body">
+          <dl>
+            <dt>时间</dt><dd>5 月 20 日 20:46</dd>
+            <dt>地点</dt><dd>客厅</dd>
+            <dt>触发方式</dt><dd>本地边缘端姿态检测（示例）</dd>
+            <dt>识别结果</dt><dd>疑似跌倒风险提示（非确诊）</dd>
+            <dt>确认结果</dt><dd>家属已确认，长者状态平稳。</dd>
+          </dl>
+          <p>这与事件页 5 月 20 日 20:46 的「跌倒风险提示」是同一条虚构记录。</p>
+        </div>
+      </details>
+      <details class="device-detail">
+        <summary>
+          <span class="icon-box" aria-hidden="true">♫</span>
+          <span class="row-copy"><strong>语音确认流程</strong><span>未确认安全时升级提示</span></span>
+          <span class="disclosure-tail"><span class="badge">流程示例</span></span>
+        </summary>
+        <div class="detail-body">
+          <ol>
+            <li>终端发出语音询问。</li>
+            <li>等待长者回应（示例等待 10 秒）。</li>
+            <li>根据回应决定是否撤销提示。</li>
+          </ol>
+          <p><strong>明确报平安：</strong>长者清楚地说「我没事」，且没有求助，示例流程视为安全，撤销提示。</p>
+          <p><strong>未确认安全：</strong>无回应、听不清、回应含糊或同时求助时，不撤销提示，而是升级提示。</p>
+          <p>以上仅为流程举例，不代表 20:46 的事件留下了录音。</p>
+        </div>
+      </details>
+      <details class="device-detail">
+        <summary>
+          <span class="icon-box" aria-hidden="true">⇄</span>
+          <span class="row-copy"><strong>网络连接</strong><span>08:00 自检时连接正常</span></span>
+          <span class="disclosure-tail"><span class="badge">正常示例</span></span>
+        </summary>
+        <div class="detail-body">
+          <dl>
+            <dt>检查时间</dt><dd>5 月 21 日 08:00（示例自检快照）</dd>
+            <dt>设备</dt><dd>EMS-01 客厅监护终端</dd>
+            <dt>连接状态</dt><dd>当时连接正常（示例）</dd>
+          </dl>
+          <p>这份固定的示例快照不代表设备此刻在线。若终端失联，本页无法判断现场状况，也不提供重连操作。</p>
+        </div>
+      </details>
+    </section>
     <div class="notice">此原型不会访问摄像头、读取设备信息或修改监护参数。</div>
   </main>
   <nav class="tabbar" aria-label="主要页面"><a class="tab" href="index.html"><span class="tab-icon" aria-hidden="true">⌂</span><span>首页</span></a><a class="tab" href="events.html"><span class="tab-icon" aria-hidden="true">▤</span><span>事件</span></a><a class="tab" href="devices.html" aria-current="page"><span class="tab-icon" aria-hidden="true">▣</span><span>设备</span></a><a class="tab" href="care.html"><span class="tab-icon" aria-hidden="true">♡</span><span>照护</span></a></nav>
