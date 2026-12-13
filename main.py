@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 from modules._resource import ensure_runtime_dirs, resource_path
 from modules.ai_engine import VideoWorker
 from modules.email_notifier import EmailNotifier
+from modules.event_store import record_event
 from modules.hardware_ctrl import HardwareManager
 from modules.logger import Logger
 from ui.dashboard import MainDashboard
@@ -91,6 +92,13 @@ class Controller(QMainWindow):
             if issue != "No setup issues detected.":
                 self.log.warn(issue)
         self.log.info("EMS controller started.")
+        self._safe_record("device", "startup", "监护终端已启动", "桌面端 EMS 程序启动")
+
+    def _safe_record(self, *args, **kwargs):
+        try:
+            record_event(*args, **kwargs)
+        except Exception as exc:
+            self.log.warn(f"Event record failed: {exc}")
 
     def _apply_window_icon(self):
         for candidate in ("assets/ems-logo.ico", "assets/ems-logo.png"):
@@ -175,6 +183,7 @@ class Controller(QMainWindow):
         self.alert_state = "alarm"
         self.ui.set_status("已确认险情", "alarm")
         self.log.alert("Voice confirmation marked this event as an emergency.")
+        self._safe_record("alert", "emergency_confirmed", "已确认险情", "语音确认未报平安，已通知联系人")
         self.send_alert_email(frame)
 
     def trigger_local_alarm(self):
@@ -184,6 +193,7 @@ class Controller(QMainWindow):
         self.ui.set_status("疑似跌倒 · 正在确认", "warn")
         self.hw.alert_with_voice(active=True)
         self.log.alert("Visual fall detection triggered local alarm.")
+        self._safe_record("alert", "fall_suspected", "跌倒风险提示", "姿态检测疑似跌倒，正在语音确认")
 
     def call_for_help(self):
         if self.worker.is_interacting or self.worker.assistant is None:
@@ -200,6 +210,7 @@ class Controller(QMainWindow):
         self.update_preview()
         self.hw.alert_with_voice(active=False)
         self.log.success("System reset complete.")
+        self._safe_record("activity", "reset", "提示已解除", "系统复位，恢复监护")
 
     def send_alert_email(self, fall_frame):
         self.email_batches.pop("alert", None)
@@ -336,6 +347,7 @@ class Controller(QMainWindow):
         if not self.ui.video_label.pixmap().isNull():
             self.ui.video_label.pixmap().save(file_path)
             self.log.info(f"Snapshot saved: {os.path.basename(file_path)}")
+            self._safe_record("device", "snapshot", "已保存截图", os.path.basename(file_path))
 
     def open_folder(self):
         folder = resource_path("records")
