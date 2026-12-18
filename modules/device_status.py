@@ -143,6 +143,8 @@ class DeviceStatus:
                 'monitor': {'state': state, 'detail': detail, 'camera': camera, 'model': model,
                             'alert': alert if sample else 'unknown',
                             'talking': sample['talking'] if sample else None}}
+        data['sampledAt'] = (datetime.fromtimestamp(time.time() - (now - timestamp), timezone.utc).isoformat()
+                             if timestamp is not None else None)
         if check:
             # Never hold the GUI snapshot lock during disk or SQLite I/O.
             with self._check_lock:

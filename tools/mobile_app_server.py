@@ -133,7 +133,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if self.command == 'GET' and path == '/api/health':
             result = {'status': 'ok', 'service': 'ems-pairing', 'version': 1,
                       'serverTime': datetime.now(timezone.utc).isoformat(),
-                      'paired': bool(phone), 'capabilities': ['fall-alerts', 'device-status', 'selfcheck', 'events']}
+                      'paired': bool(phone), 'capabilities': ['fall-alerts', 'device-status', 'selfcheck', 'events', 'summary']}
             if phone:
                 result.update(deviceId=self.server.pairings.device_id, pairId=phone)
             return self.send_json(200, result)
@@ -187,6 +187,9 @@ class AppHandler(BaseHTTPRequestHandler):
             if event is None:
                 return self.fail(404, '未找到事件')
             return self.send_json(200, {'status': 'ok', 'event': event})
+        if self.command == 'GET' and path == '/api/summary':
+            from modules.mobile_summary import summary
+            return self.send_json(200, summary(self.server, parse_qs(urlsplit(self.path).query)))
         if self.command == 'GET' and path == '/api/events':
             query = parse_qs(urlsplit(self.path).query)
             # All bound clients receive the same complete history; filters only narrow it.

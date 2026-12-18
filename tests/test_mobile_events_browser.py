@@ -47,12 +47,13 @@ class MobileEventBrowserTests(unittest.TestCase):
                             expect(page.locator(f"[id='{incident['id']}']")).to_be_visible()
                             return page
                         first=attach();second=attach()
-                        first.locator(f"[id='{incident['id']}'] [data-action='contacted']").click()
                         first.once('dialog',lambda d:d.accept('已电话联系，正在核实。'))
+                        first.locator(f"[id='{incident['id']}'] [data-action='contacted']").click()
                         expect(first.locator(f"[id='{incident['id']}']")).to_contain_text('已联系')
                         second.reload();expect(second.locator(f"[id='{incident['id']}']")).to_contain_text('已联系')
-                        second.locator(f"[id='{incident['id']}'] [data-action='safe']").click()
+                        second.locator("details summary").click()
                         second.once('dialog',lambda d:d.accept('已确认平安。'))
+                        second.locator(f"[id='{incident['id']}'] [data-action='safe']").click()
                         expect(second.locator(f"[id='{incident['id']}']")).to_contain_text('已确认平安')
                         first.reload();expect(first.locator(f"[id='{incident['id']}']")).to_contain_text('已确认平安')
                         first.locator('[data-remote-filter="device"]').click();expect(first.locator('#filter-count')).to_have_text('0 条')
@@ -60,6 +61,7 @@ class MobileEventBrowserTests(unittest.TestCase):
                         stored=event_store.read_events(path=str(log))[0]
                         self.assertEqual(stored['ack']['by'],'家属')
                         self.assertEqual(stored['handling'],'safe')
+                        expect(first.locator('#events-lead')).to_contain_text('待确认告警 0 条')
                         self.assertEqual(errors,[])
                         browser.close()
                 finally: dialog.stop();dialog.close()
