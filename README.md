@@ -12,6 +12,16 @@
 [![Framework](https://img.shields.io/badge/Framework-PySide6%20%7C%20Ultralytics-green.svg)](https://pyside.org/)
 [![License](https://img.shields.io/badge/License-MIT-red.svg)](LICENSE)
 
+## 家属端连接（步骤 01）
+
+设备端：`F:\git\-EMS-V8.0`；独立家属端：`F:\TMP\EMS-app`。仓库里的 `mobile/` 和 `tools/serve_mobile.py` 仅作旧版参考，不用于当前配对流程。
+
+运行 `python main.py`，点击顶部「手机连接」，选择与手机同网段的网卡以及独立 App 目录，点击「启动连接服务」。手机在同一可信局域网打开显示的网址，输入六位配对码。服务使用 HTTP，仅限可信局域网。关闭连接窗口不停止服务，退出程序会停服。当前连接服务是 `tools/mobile_app_server.py`；绑定状态与设备自检、事件同步是不同功能。
+
+### 终端档案与自检（步骤 03）
+
+启动「手机连接」前填写安装位置，启动后自动保存。留空显示未设置。配对后 `/api/device/status` 返回终端近期视频采集、模型推理和现场告警状态；`/api/selfcheck` 另检查默认音频设备和记录盘，保存最近一次报告。桌面采集状态超过 5 秒未更新时标为未知，视频帧超过 3 秒未更新时提示信号异常。自检不会重开摄像头、录音、播放或上传画面。
+
 ## 📌 项目简介
 
 **EMS (Elder Monitor System) V8.0** 是一款专为养老院、家庭以及老龄化社区设计的**全离线边缘侧智能监护终端**。 

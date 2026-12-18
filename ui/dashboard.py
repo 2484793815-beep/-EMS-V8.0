@@ -547,6 +547,11 @@ class MainDashboard(QWidget):
         self.care_button.setChecked(self.preferences.value("care_mode", False, type=bool) is True)
         self.care_button.toggled.connect(self.toggle_care_mode)
         header.addWidget(self.care_button)
+        self.mobile_link_button = QPushButton("手机连接")
+        self.mobile_link_button.setObjectName("mobileLink")
+        self.mobile_link_button.setAccessibleDescription("设置家属手机通过家庭 Wi-Fi 连接监护终端")
+        self.mobile_link_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        header.addWidget(self.mobile_link_button)
         content.addLayout(header)
 
         self.page_animation = None

@@ -61,6 +61,9 @@ class VideoWorker(QThread):
         self.scan_requested = True
         self.latest_frame = None
         self.last_preview_time = 0.0
+        self.active_source = None
+        self.last_capture_at = None
+        self.inference_ok = None
 
     @staticmethod
     def _log(fn):
@@ -98,6 +101,8 @@ class VideoWorker(QThread):
 
     def _scan_cameras(self):
         self.scan_requested = False
+        if not self.is_video_file:
+            self.active_source = self.last_capture_at = self.inference_ok = None
         if self.cap and not self.is_video_file:
             self.cap.release()
             self.cap = None
@@ -113,6 +118,7 @@ class VideoWorker(QThread):
                 if self.cap is None:
                     self.cap = camera
                     self.camera_id = selected = index
+                    self.active_source = index
                     continue
             camera.release()
 
@@ -135,6 +141,7 @@ class VideoWorker(QThread):
         self._camera_request = file_path
 
     def _perform_camera_switch(self, request):
+        self.active_source = self.last_capture_at = self.inference_ok = None
         if self.cap and self.cap.isOpened():
             self.cap.release()
         self.is_video_file = False
@@ -146,6 +153,8 @@ class VideoWorker(QThread):
         else:
             self.camera_id = request
             self.cap = self._open_camera(request)
+        if self.cap and self.cap.isOpened():
+            self.active_source = 'video' if self.is_video_file else self.camera_id
 
     def get_fall_ratio(self):
         if not self.fall_history:
@@ -372,7 +381,7 @@ class VideoWorker(QThread):
                 self._missing_model_logged = True
             return []
         try:
-            return self.model.track(
+            results = self.model.track(
                 frame,
                 persist=True,
                 tracker="bytetrack.yaml",
@@ -381,7 +390,10 @@ class VideoWorker(QThread):
                 classes=[0],
                 verbose=False,
             )
+            self.inference_ok = True
+            return results
         except Exception as exc:
+            self.inference_ok = False
             self._log(lambda log: log.error(f"Model inference failed: {exc}"))
             return []
 
@@ -420,6 +432,7 @@ class VideoWorker(QThread):
                 self.msleep(5)
                 continue
 
+            self.last_capture_at = time.monotonic()
             results = self._predict(frame)
             fall_score = self._fall_detection_logic(results) if results else 0.0
             self.fall_history.append(fall_score)
