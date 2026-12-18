@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from modules.device_status import DeviceStatus
+from modules.family_contacts import Conflict, Directory, recipients
 from modules.event_store import family_action, read_events
 from modules.mobile_alert_test import PhoneAlertTest
 from modules.mobile_pairing import COOKIE_NAME, PAIR_LIFETIME, PairingStore
@@ -103,7 +104,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def dispatch(self):
         path = self.path.partition('?')[0]
-        if self.command in {'POST', 'DELETE'}:
+        if self.command in {'POST', 'PATCH', 'DELETE', 'PUT'}:
             if self.headers.get('X-EMS-Client') != 'mobile':
                 return self.fail(403, '请通过家属端操作。')
             origin = self.headers.get('Origin')
@@ -133,7 +134,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if self.command == 'GET' and path == '/api/health':
             result = {'status': 'ok', 'service': 'ems-pairing', 'version': 1,
                       'serverTime': datetime.now(timezone.utc).isoformat(),
-                      'paired': bool(phone), 'capabilities': ['fall-alerts', 'device-status', 'selfcheck', 'events', 'summary']}
+                      'paired': bool(phone), 'capabilities': ['fall-alerts', 'device-status', 'selfcheck', 'events', 'summary', 'contacts', 'notifications']}
             if phone:
                 result.update(deviceId=self.server.pairings.device_id, pairId=phone)
             return self.send_json(200, result)
@@ -155,6 +156,32 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if not phone:
             return self.fail(401, '请先绑定此浏览器。')
+        match = re.fullmatch(r'/api/contacts/([a-zA-Z0-9_-]{1,64})', path)
+        if path == '/api/contacts' or match or path in ('/api/notifications', '/api/notifications/test'):
+            try:
+                directory = Directory(self.server.family_path)
+                if self.command == 'GET' and path == '/api/contacts':
+                    return self.send_json(200, dict(status='ok', **directory.snapshot()))
+                if ((path == '/api/contacts' and self.command == 'POST') or
+                        (match and self.command in ('PATCH', 'DELETE'))):
+                    data = directory.change(self.command, self.read_body(), match[1] if match else None)
+                    return self.send_json(200, dict(status='ok', **data))
+                if self.command == 'GET' and path == '/api/notifications':
+                    batch = parse_qs(urlsplit(self.path).query).get('batch', [None])[0]
+                    return self.send_json(200, dict(status='ok', results=directory.results(batch)))
+                if self.command == 'POST' and path == '/api/notifications/test':
+                    body = self.read_body() if self.headers.get('Content-Length', '0') != '0' else {}
+                    if body.keys() - {'revision'}:
+                        raise ValueError('测试仅使用设备已保存的收件人')
+                    return self.test_notification(directory, body)
+            except Conflict as error:
+                return self.fail(409, str(error))
+            except LookupError as error:
+                return self.fail(404, str(error))
+            except (ValueError, KeyError, TypeError) as error:
+                return self.fail(400, str(error) or '请求格式无效。')
+            except (OSError, sqlite3.Error):
+                return self.fail(503, '设备家属资料暂不可用。')
         if self.command == 'DELETE' and path == '/api/pair/' + phone:
             self.server.pairings.revoke(phone)
             return self.send_json(200, {'status': 'ok'}, token='')
@@ -209,6 +236,38 @@ class AppHandler(BaseHTTPRequestHandler):
                                         'serverTime': datetime.now(timezone.utc).isoformat()})
         return self.fail(404, '设备未提供此接口。')
 
+    def test_notification(self, directory, body):
+        from modules.email_notifier import EmailNotifier
+        lock = self.server.notification_lock
+        if not lock.acquire(blocking=False):
+            return self.fail(409, '已有测试正在发送，请稍后再试')
+        started = False
+        try:
+            snapshot = directory.snapshot()
+            if body and body.get('revision') != snapshot['revision']:
+                raise Conflict('家属资料已更新，请刷新后再测试')
+            addresses = recipients(snapshot['contacts'])
+            notifier = EmailNotifier.configured()
+            batch = directory.begin('test', addresses, notifier.configuration_error)
+            if addresses and not notifier.configuration_error:
+                def send():
+                    try:
+                        for address in addresses:
+                            notifier.deliver(directory, batch, address, test=True)
+                    finally:
+                        lock.release()
+                try:
+                    threading.Thread(target=send, daemon=True, name='ems-mobile-test').start()
+                    started = True
+                except RuntimeError:
+                    for address in addresses:
+                        directory.finish(batch, address, False, '发送线程启动失败')
+            return self.send_json(202 if started else 200, dict(status='ok', batch=batch,
+                                                               results=directory.results(batch)))
+        finally:
+            if not started:
+                lock.release()
+
     def handle_request(self):
         try:
             self.dispatch()
@@ -219,7 +278,7 @@ class AppHandler(BaseHTTPRequestHandler):
         except (OSError, sqlite3.Error):
             self.fail(503, '设备服务暂时不可用，请稍后重试。')
 
-    do_GET = do_HEAD = do_POST = do_DELETE = handle_request
+    do_GET = do_HEAD = do_POST = do_PATCH = do_PUT = do_DELETE = handle_request
 
 
 class AppServer(ThreadingHTTPServer):
@@ -239,6 +298,8 @@ def start_app_server(host, port, app_dir, pairing_db, *, location='', event_read
     server = AppServer((host, port), AppHandler)
     server.diagnostics = diagnostics
     server.app_dir = root
+    server.family_path = Path(pairing_db).with_name('family.sqlite3')
+    server.notification_lock = threading.Lock()
     server.pairings = pairings
     server.phone_test = PhoneAlertTest()
     server.event_reader = event_reader or read_events

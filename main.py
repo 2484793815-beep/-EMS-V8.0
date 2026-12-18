@@ -16,6 +16,8 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 from modules._resource import ensure_runtime_dirs, resource_path
 from modules.ai_engine import VideoWorker
 from modules.email_notifier import EmailNotifier
+from modules.family_contacts import Directory, Conflict, recipients
+import sqlite3
 from modules.event_store import record_event, advance_incident
 from modules.hardware_ctrl import HardwareManager
 from modules.logger import Logger
@@ -78,6 +80,7 @@ class Controller(QMainWindow):
 
         self._bind_ui()
         self._setup_email_contacts()
+        self._family_test_batch = None
 
         self.sync_params()
         self.last_frame_time = 0.0
@@ -139,25 +142,26 @@ class Controller(QMainWindow):
         self.ui.test_email_btn.clicked.connect(self.send_test_email)
 
     def _setup_email_contacts(self):
-        self.smtp_config = {
-            "server": os.environ.get("SMTP_SERVER", "smtp.qq.com"),
-            "port": os.environ.get("SMTP_PORT", "465"),
-            "user": os.environ.get("SMTP_USER", ""),
-            "password": os.environ.get("SMTP_PASSWORD", ""),
-        }
-        self.email_notifier = EmailNotifier(self.smtp_config)
+        self.email_notifier = EmailNotifier.configured()
+        self.directory = None
+        try:
+            self.directory = Directory()
+            self._load_contacts()
+        except (OSError, ValueError, sqlite3.Error):
+            self.log.error('无法读取家属资料，请检查设备数据文件。')
 
-        raw_emails = os.environ.get("DEFAULT_ALERT_EMAIL", "") or self.smtp_config.get("user", "")
-        self._replace_contacts_from_text(raw_emails)
-        if self.contacts:
-            self.ui.phone_edit.setText(", ".join(contact["email"] for contact in self.contacts))
+    def _load_contacts(self):
+        data = self.directory.snapshot()
+        self.contact_revision = data['revision']
+        self.contacts = data['contacts']
+        self.ui.phone_edit.setText(', '.join(recipients(self.contacts)))
 
-    def _replace_contacts_from_text(self, email_text: str):
-        self.contacts = []
-        email_list = [item.strip() for item in email_text.split(",") if item.strip()]
-        for index, email in enumerate(email_list, start=1):
-            name = f"Emergency Contact {index}" if len(email_list) > 1 else "Emergency Contact"
-            self.contacts.append({"name": name, "email": email, "phone": "", "enabled": True})
+    def _replace_contacts_from_text(self, email_text):
+        addresses = [a.strip() for a in email_text.split(',') if a.strip()]
+        if not self.directory:
+            raise ValueError('家属资料暂不可用')
+        self.directory.change('desktop', dict(revision=self.contact_revision, addresses=addresses))
+        self._load_contacts()
 
     def sync_params(self):
         slider_val = self.ui.t_slider.value()
@@ -166,7 +170,7 @@ class Controller(QMainWindow):
         self.worker.conf_val = self.ui.c_slider.value() / 100.0
 
     def update_preview(self):
-        self.update_email_results()
+        self.poll_notification_results()
         frame = self.worker.latest_frame
         now = time.monotonic()
         self.ui.call_btn.setEnabled(self.worker.assistant is not None and not self.worker.is_interacting)
@@ -242,23 +246,27 @@ class Controller(QMainWindow):
 
     def send_alert_email(self, fall_frame):
         self.email_batches.pop("alert", None)
-        recipients = (
-            contact["email"] for contact in self.contacts
-            if contact.get("enabled") and contact.get("email")
-        )
-        self.start_email_batch("alert", fall_frame, recipients)
+        self.start_email_batch('alert', fall_frame)
 
-    def start_email_batch(self, kind, frame, recipients):
-        contacts = tuple(dict.fromkeys(recipients))
+    def start_email_batch(self, kind, frame):
+        directory = self.directory
         test_email = kind == "test"
         widget = self.ui.test_email_results if test_email else self.ui.notification_results
         widget.show()
+        notifier = self.email_notifier
+        try:
+            if not directory:
+                raise ValueError('家属资料暂不可用')
+            contacts = recipients(directory.snapshot()['contacts'])
+            batch = directory.begin(kind, contacts, notifier.configuration_error)
+        except (OSError, ValueError, sqlite3.Error):
+            widget.setPlainText('未发送：无法读取或记录家属通知。')
+            return
         if not contacts:
             widget.setPlainText("未发送：未配置收件人。")
             self.log.warn("No email recipients are configured.")
             return
 
-        notifier = self.email_notifier
         if notifier.configuration_error:
             widget.setPlainText(f"未发送：{notifier.configuration_error}")
             self.log.warn(notifier.configuration_error)
@@ -269,6 +277,7 @@ class Controller(QMainWindow):
         self.show_email_results(kind, statuses)
         if test_email:
             self.ui.test_email_btn.setEnabled(False)
+            self._family_test_batch = batch
 
         results = self.email_results
         logger = self.log
@@ -278,13 +287,8 @@ class Controller(QMainWindow):
         def send():
             for email in contacts:
                 results.put((kind, statuses, email, "发送中"))
-                try:
-                    accepted = notifier.send_fall_alert(
-                        email, frame, location=location, test=test_email, occurred_at=occurred_at
-                    )
-                except Exception as exc:
-                    logger.error(f"Email send failed for {email}: {exc}")
-                    accepted = False
+                accepted = notifier.deliver(directory, batch, email, frame, location=location,
+                                            test=test_email, occurred_at=occurred_at)
                 results.put((kind, statuses, email, "邮件服务器已接收" if accepted else "发送失败"))
 
         try:
@@ -309,6 +313,7 @@ class Controller(QMainWindow):
                     del self.email_batches[kind]
                     if kind == "test":
                         self.ui.test_email_btn.setEnabled(True)
+                        self._family_test_batch = None
 
     def show_email_results(self, kind, statuses):
         widget = self.ui.notification_results if kind == "alert" else self.ui.test_email_results
@@ -316,25 +321,49 @@ class Controller(QMainWindow):
 
     def save_phone_number(self):
         email_text = self.ui.phone_edit.text().strip()
-        if email_text and "@" in email_text:
+        try:
+            if email_text != ', '.join(recipients(self.contacts)) and "test" in self.email_batches:
+                raise ValueError('测试邮件正在发送，请稍后保存')
             self._replace_contacts_from_text(email_text)
-            self.ui.contact_feedback.setText("联系人邮箱已更新。")
-            self.ui.contact_feedback.show()
-            self.log.success("Emergency contact email updated.")
-        else:
-            self.ui.contact_feedback.setText("请输入有效的联系人邮箱。")
-            self.ui.contact_feedback.show()
-            self.log.error("Please enter at least one valid email address.")
+            message = '联系人邮箱已更新。'
+        except Conflict:
+            message = '家属资料已变更，请核对最新邮箱再保存。'
+            self._load_contacts()
+        except ValueError as error:
+            message = str(error)
+        except (OSError, sqlite3.Error):
+            message = '家属资料保存未确认。'
+        self.ui.contact_feedback.setText(message)
+        self.ui.contact_feedback.show()
+
+    def poll_notification_results(self):
+        if self.directory and self._family_test_batch:
+            rows = self.directory.results(self._family_test_batch)
+            self.ui.test_email_results.setPlainText("\n".join(
+                f"{row['email'] or '无收件人'} · " +
+                ({'pending': '等待发送', 'accepted': '邮件服务器已接收', 'failed': '失败 · ' + row['reason']}.get(row['state'], row['state']))
+                for row in rows))
+            if rows and not any(row['state'] == 'pending' for row in rows):
+                self._family_test_batch = None
+        self.update_email_results()
 
     def send_test_email(self):
         if "test" in self.email_batches:
             return
-        recipients = (item.strip() for item in self.ui.phone_edit.text().split(","))
+        if self._family_test_batch:
+            self.ui.test_email_results.setPlainText('测试结果仍在设备端处理中。')
+            return
+        if self.ui.phone_edit.text().strip() != ', '.join(recipients(self.contacts)):
+            self.ui.test_email_results.setPlainText('请先保存邮箱更改，再测试已启用的收件人。')
+            self.ui.test_email_results.show()
+            return
+        if self.directory:
+            self._load_contacts()
 
         frame = np.zeros((480, 640, 3), dtype=np.uint8)
         cv2.putText(frame, "EMS Test Email", (120, 240), cv2.FONT_HERSHEY_SIMPLEX,
                     1.2, (255, 255, 255), 3)
-        self.start_email_batch("test", frame, (email for email in recipients if email))
+        self.start_email_batch("test", frame)
 
     def refresh_cameras(self):
         self.ui.ref_btn.setEnabled(False)

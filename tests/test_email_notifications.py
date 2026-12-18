@@ -1,3 +1,5 @@
+import tempfile
+from pathlib import Path
 import os
 import threading
 import time
@@ -67,6 +69,13 @@ class EmailControllerTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def make_window(self, **smtp_env):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for target, value in [('pathlib.Path.home', Path(tmp.name)),
+                              ('modules.event_store.events_path', str(Path(tmp.name)/'events.jsonl'))]:
+            replacement = patch(target, return_value=value)
+            replacement.start()
+            self.addCleanup(replacement.stop)
         preferences = Mock()
         preferences.value.return_value = "day"
         logger = patch.object(main.Logger, "_instance", None)
@@ -161,18 +170,22 @@ class EmailControllerTests(unittest.TestCase):
         self.assertEqual(window.ui.status_label.text(), "已确认险情")
 
     @patch("modules.email_notifier.smtplib.SMTP_SSL")
-    def test_testing_draft_address_preserves_saved_alert_recipient(self, smtp):
+    def test_draft_requires_save_and_tests_only_enabled_addresses(self, smtp):
         window = self.make_window()
         smtp.return_value.sendmail.return_value = {}
         window.ui.phone_edit.setText("draft@example.com")
         window.send_test_email()
+        self.assertIn('请先保存', window.ui.test_email_results.toPlainText())
+        smtp.assert_not_called()
+        window._load_contacts()
+        window.send_test_email()
         self.assertFalse(window.ui.test_email_btn.isEnabled())
         self.wait_for(window.ui.test_email_btn.isEnabled)
-        self.assertIn("draft@example.com", window.ui.test_email_results.toPlainText())
+        self.assertIn("saved@example.com", window.ui.test_email_results.toPlainText())
         window.process_emergency_alert(FRAME)
         self.wait_for(lambda: "邮件服务器已接收" in window.ui.notification_results.toPlainText())
         recipients = [call.args[1] for call in smtp.return_value.sendmail.call_args_list]
-        self.assertEqual(recipients, [["draft@example.com"], ["saved@example.com"]])
+        self.assertEqual(recipients, [["saved@example.com"], ["saved@example.com"]])
 
     @patch("modules.email_notifier.smtplib.SMTP_SSL")
     def test_bad_configuration_and_no_recipients_keep_local_alarm(self, smtp):
@@ -181,8 +194,23 @@ class EmailControllerTests(unittest.TestCase):
         self.assertIn("SMTP 端口无效", window.ui.notification_results.toPlainText())
         self.assertEqual(window.alert_state, "alarm")
         window.reset_system()
-        window.contacts = []
+        window._replace_contacts_from_text("")
         window.process_emergency_alert(FRAME)
         self.assertIn("未配置收件人", window.ui.notification_results.toPlainText())
         self.assertEqual(window.alert_state, "alarm")
         smtp.assert_not_called()
+
+    @patch("modules.email_notifier.smtplib.SMTP_SSL")
+    def test_mobile_edit_applies_without_open_page(self, smtp):
+        window = self.make_window()
+        smtp.return_value.sendmail.return_value = {}
+        from modules.family_contacts import Directory
+        mobile = Directory()
+        saved = mobile.snapshot()['contacts'][0]
+        mobile.change('PATCH', dict(revision=1, enabled=False), saved['id'])
+        mobile.change('POST', dict(revision=2, name='女儿', email='new@example.com', enabled=True))
+        window.send_alert_email(FRAME)
+        self.wait_for(lambda: '邮件服务器已接收' in window.ui.notification_results.toPlainText())
+        self.assertEqual(smtp.return_value.sendmail.call_args.args[1], ['new@example.com'])
+        self.assertEqual(mobile.results()[0]['kind'], 'alert')
+        self.assertEqual(mobile.results()[0]['state'], 'accepted')

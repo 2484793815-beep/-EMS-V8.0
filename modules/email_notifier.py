@@ -1,3 +1,6 @@
+import os
+import sqlite3
+from modules.family_contacts import recipients, valid_email
 import smtplib
 import time
 import cv2
@@ -17,6 +20,27 @@ def _elog(fn):
 
 
 class EmailNotifier:
+    @classmethod
+    def configured(cls):
+        return cls(dict(server=os.getenv('SMTP_SERVER', 'smtp.qq.com'), port=os.getenv('SMTP_PORT', '465'),
+                        user=os.getenv('SMTP_USER', ''), password=os.getenv('SMTP_PASSWORD', '')))
+
+    def deliver(self, directory, batch, address, frame=None, **options):
+        accepted = False
+        reason = 'SMTP 发送失败'
+        try:
+            if address not in recipients(directory.snapshot()['contacts']):
+                reason = '收件权限已取消'
+            else:
+                accepted = self.send_fall_alert(address, frame, **options)
+        except Exception:
+            reason = '邮件发送或资料读取异常'
+        try:
+            directory.finish(batch, address, accepted, '' if accepted else reason)
+        except (OSError, sqlite3.Error):
+            _elog(lambda log: log.error('邮件结果未能写入设备'))
+        return accepted
+
     def __init__(self, smtp_config):
         self.config = dict(smtp_config)
         try:
@@ -34,7 +58,7 @@ class EmailNotifier:
         self, receiver_email, frame, location="客厅", *, test=False, occurred_at=None
     ):
         """向单个联系人发送告警或测试邮件，返回 SMTP 接收结果。"""
-        if not receiver_email or self.configuration_error:
+        if not valid_email(receiver_email) or self.configuration_error:
             return False
 
         msg = MIMEMultipart()
@@ -46,7 +70,7 @@ class EmailNotifier:
 
         image = None
         try:
-            encoded, buffer = cv2.imencode('.jpg', frame)
+            encoded, buffer = cv2.imencode('.jpg', frame) if frame is not None else (False, None)
             if encoded:
                 image = MIMEImage(buffer.tobytes(), _subtype="jpeg")
                 image.add_header('Content-ID', '<ems_image>')
