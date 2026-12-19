@@ -35,7 +35,7 @@
 - `GET /api/reminders/{id}/runs`：返回计划时刻、实际起止时间、结果（`played` / `failed` / `skipped` / `interrupted` / `unknown`）与原因。
 - `GET /api/health` 的 `capabilities` 包含 `reminders`，并返回 `scheduler.running`。
 
-复验（设备仓库，2026-12-19，设备时区取系统本地时区，本机为 +08:00）：`python -m pytest -q tests/test_mobile_reminders.py --tb=short`，14 项通过。全部使用可控时钟与假播放器，未真实发声。既有相关回归共 40 项通过：`test_mobile_pairing.py` + `test_mobile_contacts.py`（9 项）、`test_mobile_contacts.py` + `test_email_notifications.py`（11 项）、`test_mobile_device_status.py` + `test_mobile_events.py`（10 项）、`test_mobile_summary.py`（2 项）、`test_mobile_fall_alert.py`（3 项）、`test_mobile_events_browser.py`（1 项）、`test_dashboard_navigation.py` + `test_voice_confirmation.py` + `test_mobile_test_button.py` + `test_mobile_dialog.py`（8 项）。未验证：实体扬声器实际出声与三段录音试听、08:00/12:00/18:30 真实到点、实体手机、断电重启与多手机真机并发、真实 Windows 音频设备拔插；烧录/打包 `assets/audio` 与第 08 步打包启动另列后续。
+复验（设备仓库，2026-12-19，设备时区取系统本地时区，本机为 +08:00）：`python -m pytest -q tests/test_mobile_reminders.py --tb=short`，15 项通过。全部使用可控时钟与假播放器，未真实发声。既有相关回归共 40 项通过：`test_mobile_pairing.py` + `test_mobile_contacts.py`（9 项）、`test_mobile_contacts.py` + `test_email_notifications.py`（11 项）、`test_mobile_device_status.py` + `test_mobile_events.py`（10 项）、`test_mobile_summary.py`（2 项）、`test_mobile_fall_alert.py`（3 项）、`test_mobile_events_browser.py`（1 项）、`test_dashboard_navigation.py` + `test_voice_confirmation.py` + `test_mobile_test_button.py` + `test_mobile_dialog.py`（8 项）。未验证：实体扬声器实际出声与三段录音试听、08:00/12:00/18:30 真实到点、实体手机、断电重启与多手机真机并发、真实 Windows 音频设备拔插；烧录/打包 `assets/audio` 与第 08 步打包启动另列后续。
 
 ## 📌 项目简介
 
