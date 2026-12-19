@@ -1,6 +1,7 @@
 import os
 
 from modules._resource import resource_path
+from modules.audio_player import VOICE_PRIORITY
 from modules.logger import Logger
 
 try:
@@ -51,30 +52,31 @@ class VoiceAssistant:
 
     def speak(self, text) -> bool:
         _vlog(lambda log: log.voice(f"TTS: {text}"))
-        pythoncom = None
-        com_initialized = False
-        try:
-            import pyttsx3
+        with VOICE_PRIORITY.hold():
+            pythoncom = None
+            com_initialized = False
             try:
-                import pythoncom
-            except ImportError:
-                pythoncom = None
+                import pyttsx3
+                try:
+                    import pythoncom
+                except ImportError:
+                    pythoncom = None
 
-            if pythoncom is not None:
-                pythoncom.CoInitialize()
-                com_initialized = True
+                if pythoncom is not None:
+                    pythoncom.CoInitialize()
+                    com_initialized = True
 
-            engine = pyttsx3.init()
-            engine.setProperty("rate", 160)
-            engine.say(text)
-            engine.runAndWait()
-            return True
-        except Exception as exc:
-            _vlog(lambda log: log.warn(f"TTS unavailable: {exc}"))
-            return False
-        finally:
-            if com_initialized:
-                pythoncom.CoUninitialize()
+                engine = pyttsx3.init()
+                engine.setProperty("rate", 160)
+                engine.say(text)
+                engine.runAndWait()
+                return True
+            except Exception as exc:
+                _vlog(lambda log: log.warn(f"TTS unavailable: {exc}"))
+                return False
+            finally:
+                if com_initialized:
+                    pythoncom.CoUninitialize()
 
     def record_and_transcribe(self, duration=5, filename="temp/temp_ask.wav"):
         if self.model is None:
@@ -89,25 +91,29 @@ class VoiceAssistant:
         target_path = resource_path(filename)
         os.makedirs(os.path.dirname(target_path), exist_ok=True)
 
-        try:
-            _vlog(lambda log: log.voice(f"Recording {duration} seconds of audio..."))
-            recording = sd.rec(frames, samplerate=sample_rate, channels=1, dtype="int16")
-            sd.wait()
-            sd.stop()
-            write(target_path, sample_rate, recording)
+        with VOICE_PRIORITY.hold():
+            try:
+                _vlog(lambda log: log.voice(f"Recording {duration} seconds of audio..."))
+                recording = sd.rec(frames, samplerate=sample_rate, channels=1, dtype="int16")
+                sd.wait()
+                sd.stop()
+                write(target_path, sample_rate, recording)
 
-            _vlog(lambda log: log.voice("Transcribing audio..."))
-            segments, _ = self.model.transcribe(target_path, language="zh", beam_size=5, vad_filter=False)
-            text = "".join(segment.text for segment in segments).strip()
-            _vlog(lambda log: log.voice(f"ASR: {text or '[empty]'}"))
-            return text
-        except Exception as exc:
-            _vlog(lambda log: log.error(f"Audio capture/transcription failed: {exc}"))
-            return ""
+                _vlog(lambda log: log.voice("Transcribing audio..."))
+                segments, _ = self.model.transcribe(target_path, language="zh", beam_size=5, vad_filter=False)
+                text = "".join(segment.text for segment in segments).strip()
+                _vlog(lambda log: log.voice(f"ASR: {text or '[empty]'}"))
+                return text
+            except Exception as exc:
+                _vlog(lambda log: log.error(f"Audio capture/transcription failed: {exc}"))
+                return ""
 
     def ask_and_listen(self, prompt, duration=5):
-        self.speak(prompt)
-        return self.record_and_transcribe(duration=duration)
+        # Hold priority for the whole exchange so a reminder cannot start
+        # between the spoken prompt and the microphone recording.
+        with VOICE_PRIORITY.hold():
+            self.speak(prompt)
+            return self.record_and_transcribe(duration=duration)
 
     def test_microphone(self, duration=3):
         print("Microphone test mode started. Say 'stop' to quit.")

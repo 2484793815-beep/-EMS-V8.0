@@ -11,6 +11,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QImage
 
 from modules._resource import resource_path
+from modules.audio_player import VOICE_PRIORITY
 from modules.logger import Logger
 
 
@@ -344,35 +345,38 @@ class VideoWorker(QThread):
         return score
 
     def handle_emergency(self, current_frame):
-        safe_reply = False
-        prompt_played = False
-        try:
-            self._log(lambda log: log.voice("Starting voice confirmation."))
-            if self.assistant is not None:
-                prompt_played = self.assistant.speak(
-                    "A possible fall was detected. Do you need help?"
-                )
-            if prompt_played:
-                reply = self.assistant.record_and_transcribe(duration=3)
-                self._log(lambda log: log.voice(f"Voice reply: {reply or '[empty]'}"))
-                safe_reply = confirms_safety(reply)
-        except Exception as exc:
-            self._log(lambda log: log.error(f"Voice confirmation flow failed: {exc}"))
-        finally:
+        # Hold voice priority for the entire exchange so a due reminder never
+        # takes the speaker or microphone while the user is being asked.
+        with VOICE_PRIORITY.hold():
+            safe_reply = False
+            prompt_played = False
             try:
-                if safe_reply:
-                    self.cancel_alarm_signal.emit()
-                else:
-                    self.emergency_call_signal.emit(current_frame)
-                if prompt_played:
-                    self.assistant.speak(
-                        "Alert cancelled." if safe_reply else "Emergency contacts are being notified."
+                self._log(lambda log: log.voice("Starting voice confirmation."))
+                if self.assistant is not None:
+                    prompt_played = self.assistant.speak(
+                        "A possible fall was detected. Do you need help?"
                     )
+                if prompt_played:
+                    reply = self.assistant.record_and_transcribe(duration=3)
+                    self._log(lambda log: log.voice(f"Voice reply: {reply or '[empty]'}"))
+                    safe_reply = confirms_safety(reply)
             except Exception as exc:
-                self._log(lambda log: log.error(f"Voice confirmation follow-up failed: {exc}"))
+                self._log(lambda log: log.error(f"Voice confirmation flow failed: {exc}"))
             finally:
-                self.fall_history.clear()
-                self.is_interacting = False
+                try:
+                    if safe_reply:
+                        self.cancel_alarm_signal.emit()
+                    else:
+                        self.emergency_call_signal.emit(current_frame)
+                    if prompt_played:
+                        self.assistant.speak(
+                            "Alert cancelled." if safe_reply else "Emergency contacts are being notified."
+                        )
+                except Exception as exc:
+                    self._log(lambda log: log.error(f"Voice confirmation follow-up failed: {exc}"))
+                finally:
+                    self.fall_history.clear()
+                    self.is_interacting = False
 
     def _predict(self, frame):
         if self.model is None:

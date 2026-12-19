@@ -22,6 +22,21 @@
 
 启动「手机连接」前填写安装位置，启动后自动保存。留空显示未设置。配对后 `/api/device/status` 返回终端近期视频采集、模型推理和现场告警状态；`/api/selfcheck` 另检查默认音频设备和记录盘，保存最近一次报告。桌面采集状态超过 5 秒未更新时标为未知，视频帧超过 3 秒未更新时提示信号异常。自检不会重开摄像头、录音、播放或上传画面。
 
+### 统一照护计划与日常提醒（步骤 07，基础版已实现）
+
+设备端在用户目录 `~/.ems/reminders.sqlite3` 持久化三条固定每日计划：08:00 晨间服药（`morning`）、12:00 午间用药提醒（`noon`）、18:30 晚间问候（`evening`），默认关闭，重复日默认每天（0–6）。三段录音随仓库部署在 `assets/audio/morning.mp3`、`noon.mp3`、`evening.mp3`（由原 `F:\work\test` 三段提醒录音复制而来）。计划 ID 与音频映射固定，手机不能传入任意音频或路径；PATCH 可校验更新 `time`（HH:mm）与 `weekdays`（0–6，至少一天），App 首版固定三时段、仅切换启用/停用。
+
+`tools/mobile_app_server.py` 在启动「手机连接」服务时创建独立调度线程 `modules/reminder_scheduler.py`，停止服务或退出程序时停掉；`modules/reminder_store.py` 按“计划 ID + 计划时刻”唯一约束去重，`modules/audio_player.py` 通过 Windows MCI（非 Windows 尝试 ffplay/mpv）在设备本机扬声器阻塞播放，不占用 Qt 界面或视频线程。设备按自身时区计算下次时间，过点启用排到下一有效时刻、不追播；重启不重播，播放结果未知的记录恢复为 `unknown`（待核实）。紧急语音问答（`modules/ai_engine.py`、`modules/voice_assistant.py`）持有 `VOICE_PRIORITY` 优先权：开始前跳过普通播报，播放中则停止并记 `interrupted`；缺录音、播放失败或设备离线/输出异常记 `failed` 或对应原因，不会写成 `played`，也不影响视频监护。
+
+接口（均需已绑定 Cookie，写接口另需 `X-EMS-Client: mobile` 与同源 Origin/Referer；未绑定 401，参数或修改固定时间/音频映射 400，版本冲突 409）：
+
+- `GET /api/reminders`：返回全部计划（含停用项）的稳定 `id`、`title`、`audioKey`、`time`、`weekdays`、`enabled`、`revision`、`nextRunAt`、`lastRun` 及设备 `serverTime`/`timezone`。
+- `PATCH /api/reminders/{id}`：提交 `enabled` 与当前 `revision`，可选提交校验后的 `time`（HH:mm）与 `weekdays`（0–6）；固定计划 ID 与音频映射不可改，保存成功后返回最新计划（含顶层字段与 `reminder`），取消传 `enabled: false` 且 `nextRunAt` 为空。
+- `GET /api/reminders/{id}/runs`：返回计划时刻、实际起止时间、结果（`played` / `failed` / `skipped` / `interrupted` / `unknown`）与原因。
+- `GET /api/health` 的 `capabilities` 包含 `reminders`，并返回 `scheduler.running`。
+
+复验（设备仓库，2026-12-19，设备时区取系统本地时区，本机为 +08:00）：`python -m pytest -q tests/test_mobile_reminders.py --tb=short`，14 项通过。全部使用可控时钟与假播放器，未真实发声。既有相关回归共 40 项通过：`test_mobile_pairing.py` + `test_mobile_contacts.py`（9 项）、`test_mobile_contacts.py` + `test_email_notifications.py`（11 项）、`test_mobile_device_status.py` + `test_mobile_events.py`（10 项）、`test_mobile_summary.py`（2 项）、`test_mobile_fall_alert.py`（3 项）、`test_mobile_events_browser.py`（1 项）、`test_dashboard_navigation.py` + `test_voice_confirmation.py` + `test_mobile_test_button.py` + `test_mobile_dialog.py`（8 项）。未验证：实体扬声器实际出声与三段录音试听、08:00/12:00/18:30 真实到点、实体手机、断电重启与多手机真机并发、真实 Windows 音频设备拔插；烧录/打包 `assets/audio` 与第 08 步打包启动另列后续。
+
 ## 📌 项目简介
 
 **EMS (Elder Monitor System) V8.0** 是一款专为养老院、家庭以及老龄化社区设计的**全离线边缘侧智能监护终端**。 

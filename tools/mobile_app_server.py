@@ -11,11 +11,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from modules import reminder_store as reminder_store_module
+from modules.audio_player import VOICE_PRIORITY
 from modules.device_status import DeviceStatus
 from modules.family_contacts import Conflict, Directory, recipients
 from modules.event_store import family_action, read_events
 from modules.mobile_alert_test import PhoneAlertTest
 from modules.mobile_pairing import COOKIE_NAME, PAIR_LIFETIME, PairingStore
+from modules.reminder_scheduler import ReminderScheduler
 
 APP_FILES = frozenset('''index.html devices.html events.html care.html reminder.html
 styles.css reminder.css device-api.js network.js store.js app.js selfcheck.js photos.js reminder.js fall-alert.js
@@ -55,7 +58,23 @@ class AppHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
 
     def fail(self, status, message):
+        # Drain an unread request body before replying so closing the socket
+        # does not reset the connection before the client reads the error.
+        if not getattr(self, '_body_read', False):
+            self._discard_body()
         self.send_json(status, {'status': 'error', 'error': message})
+
+    def _discard_body(self):
+        self._body_read = True
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            return
+        if 0 < length <= 65536:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
 
     def read_body(self, maximum=4096):
         try:
@@ -64,7 +83,9 @@ class AppHandler(BaseHTTPRequestHandler):
             raise ValueError('请求长度无效。')
         if not 0 < length <= maximum or self.headers.get_content_type() != 'application/json':
             raise ValueError('请求内容无效。')
-        body = json.loads(self.rfile.read(length))
+        raw = self.rfile.read(length)
+        self._body_read = True
+        body = json.loads(raw)
         if not isinstance(body, dict):
             raise ValueError('请求内容必须是 JSON 对象。')
         return body
@@ -132,9 +153,11 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_asset(name, target)
 
         if self.command == 'GET' and path == '/api/health':
+            scheduler = getattr(self.server, 'reminder_scheduler', None)
             result = {'status': 'ok', 'service': 'ems-pairing', 'version': 1,
                       'serverTime': datetime.now(timezone.utc).isoformat(),
-                      'paired': bool(phone), 'capabilities': ['fall-alerts', 'device-status', 'selfcheck', 'events', 'summary', 'contacts', 'notifications']}
+                      'paired': bool(phone), 'scheduler': {'running': bool(scheduler and scheduler.running)},
+                      'capabilities': ['fall-alerts', 'device-status', 'selfcheck', 'events', 'summary', 'contacts', 'notifications', 'reminders']}
             if phone:
                 result.update(deviceId=self.server.pairings.device_id, pairId=phone)
             return self.send_json(200, result)
@@ -156,6 +179,33 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if not phone:
             return self.fail(401, '请先绑定此浏览器。')
+        reminder_match = re.fullmatch(r'/api/reminders/([a-zA-Z0-9_-]{1,64})', path)
+        runs_match = re.fullmatch(r'/api/reminders/([a-zA-Z0-9_-]{1,64})/runs', path)
+        if path == '/api/reminders' or reminder_match or runs_match:
+            store = self.server.reminder_store
+            try:
+                server_now = store.now().isoformat(timespec='seconds')
+                if self.command == 'GET' and path == '/api/reminders':
+                    return self.send_json(200, {'status': 'ok', 'serverTime': server_now,
+                                                'timezone': str(store.now().tzinfo),
+                                                'reminders': store.list_plans()})
+                if self.command == 'PATCH' and reminder_match:
+                    reminder = store.change(reminder_match.group(1), self.read_body())
+                    return self.send_json(200, dict(
+                        reminder, status='ok', reminder=reminder,
+                        serverTime=store.now().isoformat(timespec='seconds')))
+                if self.command == 'GET' and runs_match:
+                    return self.send_json(200, {'status': 'ok', 'reminderId': runs_match.group(1),
+                                                'runs': store.runs(runs_match.group(1)),
+                                                'serverTime': server_now})
+            except reminder_store_module.Conflict as error:
+                return self.fail(409, str(error))
+            except reminder_store_module.NotFound as error:
+                return self.fail(404, str(error))
+            except (ValueError, KeyError, TypeError) as error:
+                return self.fail(400, str(error) or '请求格式无效。')
+            except (OSError, sqlite3.Error):
+                return self.fail(503, '设备提醒计划暂不可用。')
         match = re.fullmatch(r'/api/contacts/([a-zA-Z0-9_-]{1,64})', path)
         if path == '/api/contacts' or match or path in ('/api/notifications', '/api/notifications/test'):
             try:
@@ -269,6 +319,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 lock.release()
 
     def handle_request(self):
+        self._body_read = False
         try:
             self.dispatch()
         except (ConnectionError, TimeoutError):
@@ -286,7 +337,9 @@ class AppServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def start_app_server(host, port, app_dir, pairing_db, *, location='', event_reader=None):
+def start_app_server(host, port, app_dir, pairing_db, *, location='', event_reader=None,
+                     reminder_store=None, reminder_player=None, reminder_clock=None,
+                     reminder_gate=None):
     if host != '127.0.0.1' and not is_private_lan(host):
         raise ValueError('请选择监护主机的家庭局域网 IPv4 地址。')
     root = Path(app_dir).resolve()
@@ -305,6 +358,15 @@ def start_app_server(host, port, app_dir, pairing_db, *, location='', event_read
     server.event_reader = event_reader or read_events
     server.test_alerts = []
     server.test_alert_lock = threading.Lock()
+    if reminder_store is None:
+        reminder_store = reminder_store_module.ReminderStore(
+            Path(pairing_db).with_name('reminders.sqlite3'),
+            now_fn=reminder_clock or reminder_store_module.local_now)
+    server.reminder_store = reminder_store
+    server.reminder_scheduler = ReminderScheduler(
+        reminder_store, player=reminder_player,
+        clock=reminder_clock or reminder_store.now, gate=reminder_gate or VOICE_PRIORITY)
+    server.reminder_scheduler.start()
     server.authority = f'{host}:{server.server_port}'
     server.url = f'http://{server.authority}/'
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True)
@@ -314,6 +376,9 @@ def start_app_server(host, port, app_dir, pairing_db, *, location='', event_read
 
 def stop_app_server(server, thread):
     if server:
+        scheduler = getattr(server, 'reminder_scheduler', None)
+        if scheduler is not None:
+            scheduler.stop()
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
